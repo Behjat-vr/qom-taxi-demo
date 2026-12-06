@@ -12,13 +12,44 @@ function writeDemo(change){
  };
  return navigator.locks?navigator.locks.request(DEMO_KEY,update):update();
 }
+let managerSession=null;
+function managerSignedIn(){
+ return managerSession!==null&&managerSession===readDemo().manager?.digest;
+}
+function signOutManager(){managerSession=null}
+async function managerDigest(password,salt){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const hash=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(salt),iterations:600000},key,256);
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function signInManager(username,password){
+ const manager=readDemo().manager;
+ if(!manager){
+  if(username.length<3||username.length>64||password.length<8||password.length>128)
+   throw Error('نام کاربری باید ۳ تا ۶۴ و رمز عبور ۸ تا ۱۲۸ نویسه باشد.');
+  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));
+  const digest=await managerDigest(password,salt);
+  await writeDemo(state=>{
+   if(state.manager)throw Error('حساب مدیر قبلاً ساخته شده است. دوباره وارد شوید.');
+   state.manager={username,salt,digest};
+  });
+  managerSession=digest;
+  return;
+ }
+ if(username!==manager.username||password.length>128||await managerDigest(password,manager.salt)!==manager.digest)
+  throw Error('نام کاربری یا رمز عبور صحیح نیست.');
+ managerSession=manager.digest;
+}
 async function api(action,body){
  if(action==='tariff')return readDemo().tariff;
  if(action==='settings'){
   const {rate,extra}=body;
   if(!Number.isSafeInteger(rate)||rate<=0||rate>100000000||!Number.isFinite(extra)||extra<0||extra>1000)
    throw Error('نرخ و درصد افزایش را بررسی کنید.');
-  return writeDemo(state=>state.tariff={rate,extra});
+  return writeDemo(state=>{
+   if(!managerSignedIn())throw Error('ابتدا وارد حساب مدیر شوید.');
+   return state.tariff={rate,extra};
+  });
  }
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');

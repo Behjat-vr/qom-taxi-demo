@@ -158,11 +158,32 @@ $('print').onclick=async()=>{
  finally{working=false;$('confirm').disabled=false;metrics()}
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
-$('manage').onclick=()=>{
+function openManagerPanel(){
  const localTariff=readDemo().tariff;
  $('price').value=localTariff.rate;$('percent').value=localTariff.extra;
  $('adminError').textContent='';$('admin').showModal();
+}
+$('manage').onclick=()=>{
+ if(managerSignedIn()){openManagerPanel();return}
+ const setup=!readDemo().manager;
+ $('loginTitle').textContent=setup?'ساخت حساب مدیر':'ورود مدیر';
+ $('loginNote').textContent=setup?'برای این نسخهٔ آزمایشی یک نام کاربری و رمز جداگانه تعیین کنید.':'نام کاربری و رمز تعیین‌شده در این مرورگر را وارد کنید.';
+ $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
+ $('managerPassword').autocomplete=setup?'new-password':'current-password';
+ $('managerPassword').minLength=setup?8:0;
+ $('loginForm').reset();$('loginError').textContent='';$('login').showModal();
 };
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ const button=$('loginSubmit');if(button.disabled)return;
+ button.disabled=true;$('loginError').textContent='';
+ try{
+  await signInManager($('username').value.trim(),$('managerPassword').value);
+  if($('login').open){$('login').close();openManagerPanel()}else signOutManager();
+ }catch(e){$('loginError').textContent=e.message}
+ finally{$('managerPassword').value='';button.disabled=false}
+};
+$('logout').onclick=()=>{signOutManager();$('admin').close();message('از حساب مدیر خارج شدید.')};
 $('exportExcel').onclick=()=>{try{exportTrips();message('فایل اکسل برای دانلود آماده شد.')}catch(e){message(e.message)}};
 const digits=s=>s.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[٬,]/g,'').replace('٫','.');
 $('settings').onsubmit=async e=>{
