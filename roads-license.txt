@@ -1,0 +1,8 @@
+Qom road network © OpenStreetMap contributors.
+https://www.openstreetmap.org/copyright
+The derived routing database is available under the Open Database License (ODbL) 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+Download: ./qom.json.gz
+Format: gzipped JSON array with (1) interleaved longitude and latitude in millionths of a degree, (2) segment triples [from node index, to node index, bidirectional flag], and (3) prohibited turn triples [previous, via, next node index].
+
+The destination search index is also derived from OpenStreetMap and available under ODbL at ./destinations.json.
