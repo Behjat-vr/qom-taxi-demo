@@ -162,14 +162,52 @@ $('print').onclick=async()=>{
  finally{working=false;$('confirm').disabled=false;metrics()}
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
-$('manage').onclick=async()=>{
- $('tariffStatus').textContent='در حال دریافت تعرفه…';
- $('tariffManage').showModal();
- try{
-  const config=await loadTariff();
-  $('tariffStatus').textContent='مبلغ پایه '+fmt(config.baseFare)+' تومان · هر کیلومتر '+fmt(config.rate)+' تومان';
- }catch(error){$('tariffStatus').textContent=error.message}
+function openManagerPanel(){
+ const config=readTariff();
+ $('basePrice').value=fmt(config.baseFare);$('price').value=fmt(config.rate);
+ $('tariffStatus').textContent='';$('tariffManage').showModal();
+}
+$('manage').onclick=()=>{
+ if(managerSignedIn()){openManagerPanel();return}
+ const setup=!readDemo().manager;
+ $('loginTitle').textContent=setup?'ساخت حساب مدیر':'ورود مدیر';
+ $('loginNote').textContent=setup?'نام کاربری و رمز مدیر را برای همین مرورگر تعیین کنید.':'نام کاربری و رمز مدیر را وارد کنید.';
+ $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
+ $('managerPassword').autocomplete=setup?'new-password':'current-password';
+ $('managerPassword').minLength=setup?8:0;
+ $('loginForm').reset();$('loginError').textContent='';$('login').showModal();
 };
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ const button=$('loginSubmit');if(button.disabled)return;
+ button.disabled=true;$('loginError').textContent='';
+ try{
+  await signInManager($('username').value.trim(),$('managerPassword').value);
+  if($('login').open){$('login').close();openManagerPanel()}else signOutManager();
+ }catch(error){$('loginError').textContent=error.message}
+ finally{$('managerPassword').value='';button.disabled=false}
+};
+function readAmount(input){
+ const value=normalizePlace(input.value).replace(/[٬,]/g,'');
+ return /^\d+$/.test(value)?Number(value):NaN;
+}
+$('tariffForm').onsubmit=async e=>{
+ e.preventDefault();
+ const button=$('saveTariff');if(button.disabled)return;
+ button.disabled=true;
+ try{
+  tariff=await api('settings',{baseFare:readAmount($('basePrice')),rate:readAmount($('price'))});
+  invalidate();$('tariffManage').close();message('تعرفه در این مرورگر ذخیره شد.');
+ }catch(error){$('tariffStatus').textContent=error.message}
+ finally{button.disabled=false}
+};
+$('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
+window.addEventListener('storage',e=>{
+ if(e.key!==DEMO_KEY&&e.key!==null)return;
+ const latest=readTariff();
+ if(latest.rate!==tariff?.rate||latest.baseFare!==tariff?.baseFare){tariff=latest;invalidate()}
+ if(!managerSignedIn()&&$('tariffManage').open)$('tariffManage').close();
+});
 const reportSelect=$('reportDaySelect');
 function updateReportCount(){
  const tickets=groupTicketDays(readDemo().tickets).get(reportSelect.value)||[];

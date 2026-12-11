@@ -12,23 +12,57 @@ function writeDemo(change){
  };
  return navigator.locks?navigator.locks.request(DEMO_KEY,update):update();
 }
-async function loadTariff(){
- try{
-  const response=await fetch('./tariff.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});
-  if(!response.ok)throw Error();
-  const {baseFare,rate}=await response.json();
-  if(!Number.isSafeInteger(baseFare)||baseFare<0||baseFare>100000000||
-     !Number.isSafeInteger(rate)||rate<=0||rate>100000000)throw Error();
-  return {baseFare,rate};
- }catch{throw Error('تعرفهٔ معتبر از گیت‌هاب دریافت نشد. دوباره تلاش کنید.')}
+let managerSession=null;
+function managerSignedIn(){
+ return managerSession!==null&&managerSession===readDemo().manager?.digest;
+}
+function signOutManager(){managerSession=null}
+async function managerDigest(password,salt){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const hash=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(salt),iterations:600000},key,256);
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function signInManager(username,password){
+ const manager=readDemo().manager;
+ if(!manager){
+  if(username.length<3||username.length>64||password.length<8||password.length>128)
+   throw Error('نام کاربری باید ۳ تا ۶۴ و رمز عبور ۸ تا ۱۲۸ نویسه باشد.');
+  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));
+  const digest=await managerDigest(password,salt);
+  await writeDemo(state=>{
+   if(state.manager)throw Error('حساب مدیر قبلاً ساخته شده است. دوباره وارد شوید.');
+   state.manager={username,salt,digest};
+  });
+  managerSession=digest;
+  return;
+ }
+ if(username!==manager.username||password.length>128||await managerDigest(password,manager.salt)!==manager.digest)
+  throw Error('نام کاربری یا رمز عبور صحیح نیست.');
+ managerSession=manager.digest;
+}
+const defaultTariff={baseFare:100000,rate:10000};
+function readTariff(state=readDemo()){
+ const {baseFare,rate}=state.tariff||{};
+ return Number.isSafeInteger(baseFare)&&baseFare>=0&&baseFare<=100000000&&
+  Number.isSafeInteger(rate)&&rate>0&&rate<=100000000?{baseFare,rate}:defaultTariff;
 }
 async function api(action,body){
- if(action==='tariff')return loadTariff();
+ if(action==='tariff')return readTariff();
+ if(action==='settings'){
+  const {baseFare,rate}=body;
+  if(!Number.isSafeInteger(baseFare)||baseFare<0||baseFare>100000000||
+     !Number.isSafeInteger(rate)||rate<=0||rate>100000000)
+   throw Error('مبلغ پایه و نرخ مثبت هر کیلومتر را به تومان وارد کنید.');
+  return writeDemo(state=>{
+   if(!managerSignedIn())throw Error('برای تغییر تعرفه وارد حساب مدیر شوید.');
+   return state.tariff={baseFare,rate};
+  });
+ }
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');
   const route=await routeLocally(body.points);
   if(!route||route.distance<1)throw Error('مسیر خودرو پیدا نشد. نقطه‌ای نزدیک ورودی خیابان انتخاب کنید.');
-  const tariff=await loadTariff(),billedDistance=route.distance<=1000?0:route.distance;
+  const tariff=readTariff(),billedDistance=route.distance<=1000?0:route.distance;
   const total=tariff.baseFare+Math.round(billedDistance/1000*tariff.rate);
   const id=crypto.randomUUID();
   activeQuotes.clear();
@@ -40,12 +74,12 @@ async function api(action,body){
   if(issued)return issued;
   const quote=activeQuotes.get(body.id);
   if(!quote)throw Error('مسیر را دوباره تأیید کنید.');
-  const tariff=await loadTariff();
-  if(quote.rate!==tariff.rate||quote.baseFare!==tariff.baseFare)
-   throw Error('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
   return writeDemo(state=>{
    const previous=state.tickets.find(t=>t.id===body.id);
    if(previous)return previous;
+   const tariff=readTariff(state);
+   if(quote.rate!==tariff.rate||quote.baseFare!==tariff.baseFare)
+    throw Error('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
    const ticket={...quote,id:body.id,number:(state.tickets.at(-1)?.number||0)+1,time:Date.now()};
    state.tickets.push(ticket);
    return ticket;
