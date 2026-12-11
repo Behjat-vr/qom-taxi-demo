@@ -175,7 +175,7 @@ $('manage').onclick=()=>{
  $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
  $('managerPassword').autocomplete=setup?'new-password':'current-password';
  $('managerPassword').minLength=setup?8:0;
- $('loginForm').reset();$('loginError').textContent='';$('login').showModal();
+ $('loginForm').reset();if(setup)$('username').value='Qomtrain';$('loginError').textContent='';$('login').showModal();
 };
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();
@@ -203,7 +203,7 @@ $('tariffForm').onsubmit=async e=>{
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
 $('changePassword').onclick=()=>{
- $('passwordForm').reset();$('passwordError').textContent='';
+ $('passwordForm').reset();$('nextManagerUsername').value='Qomtrain';$('passwordError').textContent='';
  $('tariffManage').close();$('passwordDialog').showModal();
 };
 $('passwordDialog').addEventListener('close',()=>$('passwordForm').reset());
@@ -212,8 +212,8 @@ $('passwordForm').onsubmit=async e=>{
  const button=$('savePassword');if(button.disabled)return;
  button.disabled=true;$('passwordError').textContent='';
  try{
-  await changeManagerPassword($('currentManagerPassword').value,$('nextManagerPassword').value);
-  $('passwordDialog').close();message('رمز مدیر تغییر کرد. با رمز جدید وارد شوید.');
+  await changeManagerCredentials($('nextManagerUsername').value.trim(),$('currentManagerPassword').value,$('nextManagerPassword').value);
+  $('passwordDialog').close();message('مشخصات ورود مدیر ذخیره شد. دوباره وارد شوید.');
  }catch(error){$('passwordError').textContent=error.message}
  finally{button.disabled=false}
 };

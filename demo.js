@@ -40,18 +40,19 @@ async function signInManager(username,password){
   throw Error('نام کاربری یا رمز عبور صحیح نیست.');
  managerSession=manager.digest;
 }
-async function changeManagerPassword(currentPassword,newPassword){
+async function changeManagerCredentials(username,currentPassword,newPassword){
  if(!managerSignedIn())throw Error('ابتدا وارد حساب مدیر شوید.');
- if(newPassword.length<8||newPassword.length>128)throw Error('رمز جدید باید ۸ تا ۱۲۸ نویسه باشد.');
+ if(username.length<3||username.length>64)throw Error('نام کاربری باید ۳ تا ۶۴ نویسه باشد.');
+ if(newPassword&&(newPassword.length<8||newPassword.length>128))throw Error('رمز جدید باید ۸ تا ۱۲۸ نویسه باشد.');
  const manager=readDemo().manager;
  if(currentPassword.length>128||await managerDigest(currentPassword,manager.salt)!==manager.digest)
   throw Error('رمز فعلی صحیح نیست.');
  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));
- const digest=await managerDigest(newPassword,salt);
+ const digest=await managerDigest(newPassword||currentPassword,salt);
  await writeDemo(state=>{
   if(managerSession!==manager.digest||state.manager?.digest!==manager.digest)
    throw Error('نشست مدیر تغییر کرده است. دوباره وارد شوید.');
-  state.manager={...manager,salt,digest};
+  state.manager={...manager,username,salt,digest};
  });
  signOutManager();
 }
