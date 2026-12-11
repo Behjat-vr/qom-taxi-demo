@@ -26,3 +26,10 @@ nav .glass-control.selected{background:#465b74}
 .glass-control:focus-visible{outline:2px solid #3291ff;outline-offset:3px}
 .glass-control:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:520px){nav .glass-control{min-height:40px}.glass-control-label{gap:4px}}
+
+.glass-control:not([data-glass-ready]){
+ background-image:linear-gradient(180deg,#ffffff45,transparent 58%,#15263816);
+ box-shadow:inset 0 1px 1px #ffffff80,inset 0 -1px 1px #17263822,0 3px 8px #13243720;
+ backdrop-filter:blur(8px);
+}
+.glass-control:not([data-glass-ready]):active:not(:disabled){filter:brightness(.93)}
