@@ -202,6 +202,21 @@ $('tariffForm').onsubmit=async e=>{
  finally{button.disabled=false}
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
+$('changePassword').onclick=()=>{
+ $('passwordForm').reset();$('passwordError').textContent='';
+ $('tariffManage').close();$('passwordDialog').showModal();
+};
+$('passwordDialog').addEventListener('close',()=>$('passwordForm').reset());
+$('passwordForm').onsubmit=async e=>{
+ e.preventDefault();
+ const button=$('savePassword');if(button.disabled)return;
+ button.disabled=true;$('passwordError').textContent='';
+ try{
+  await changeManagerPassword($('currentManagerPassword').value,$('nextManagerPassword').value);
+  $('passwordDialog').close();message('رمز مدیر تغییر کرد. با رمز جدید وارد شوید.');
+ }catch(error){$('passwordError').textContent=error.message}
+ finally{button.disabled=false}
+};
 window.addEventListener('storage',e=>{
  if(e.key!==DEMO_KEY&&e.key!==null)return;
  const latest=readTariff();
