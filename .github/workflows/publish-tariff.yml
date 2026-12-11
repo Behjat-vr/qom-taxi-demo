@@ -1,0 +1,52 @@
+name: Publish shared taxi fares
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: qom-taxi-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and validate the approved fare
+        id: fare
+        run: |
+          python3 scripts/sync-tariff.py
+          if ! git diff --quiet -- tariff.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add tariff.json
+            git commit -m "Publish approved taxi tariff"
+            git push origin HEAD:main
+          fi
+      - name: Build site files
+        if: steps.fare.outputs.deploy == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/qom-site"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/qom-site"
+          rm -rf "$RUNNER_TEMP/qom-site/.github" "$RUNNER_TEMP/qom-site/scripts"
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.fare.outputs.deploy == 'true'
+        with:
+          path: ${{ runner.temp }}/qom-site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        if: steps.fare.outputs.deploy == 'true'
