@@ -81,6 +81,7 @@ async function api(action,body){
  if(action==='tariff')return publishedTariff();
  if(action==='managerTariff')return fareRequest('/tariff');
  if(action==='settings')return fareRequest('/settings',body,true);
+ if(action==='publisher')return fareRequest('/publisher',body,true);
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');
   const route=await routeLocally(body.points);

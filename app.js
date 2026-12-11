@@ -189,14 +189,16 @@ async function refreshTariff(){
   if(!tariff)message(error.message);
  }finally{refreshingTariff=false}
 }
-let managerFareRevision=null;
+let managerFareRevision=null,publicationRequested=false;
 function updateTariffPublication(){
  $('tariffPublication').textContent=managerFareRevision===null?'':!tariff||tariff.revision<managerFareRevision?
-  'تعرفه ذخیره شده و در انتظار انتشار است. تا پایان انتشار، مبلغ قبلی برای همه اعمال می‌شود.':
+  (publicationRequested?'درخواست انتشار به گیت‌هاب ارسال شد. تا پایان انتشار، تعرفهٔ قبلی فعال است.':
+  'تعرفه ذخیره شده و در انتظار انتشار است. تا پایان انتشار، مبلغ قبلی برای همه اعمال می‌شود.'):
   'تعرفه منتشر شده و در صفحهٔ صدور بلیت در دسترس است.';
 }
 function openManagerPanel(config){
  managerFareRevision=config.revision;
+ publicationRequested=false;
  updateTariffPublication();
  $('basePrice').value=fmt(config.baseFare);$('price').value=fmt(config.rate);
  $('tariffStatus').textContent='';$('tariffManage').showModal();
@@ -243,6 +245,7 @@ $('tariffForm').onsubmit=async e=>{
  try{
   const config=await api('settings',{baseFare:readAmount($('basePrice')),rate:readAmount($('price'))});
   managerFareRevision=config.revision;
+  publicationRequested=config.publishRequested===true;
   $('tariffStatus').textContent='';
   updateTariffPublication();
   void refreshTariff();
@@ -253,6 +256,28 @@ $('tariffForm').onsubmit=async e=>{
  finally{button.disabled=false}
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
+$('configurePublisher').onclick=()=>{
+ $('publisherForm').reset();
+ $('publisherStatus').textContent='';
+ $('tariffManage').close();
+ $('publisherDialog').showModal();
+};
+$('publisherDialog').addEventListener('close',()=>$('publisherForm').reset());
+$('publisherForm').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('savePublisher');
+ if(button.disabled)return;
+ button.disabled=true;
+ $('publisherStatus').textContent='';
+ try{
+  await api('publisher',{token:$('publisherToken').value.trim()});
+  publicationRequested=true;
+  $('publisherDialog').close();
+  message('مجوز انتشار ثبت شد و درخواست انتشار به گیت‌هاب ارسال شد.');
+  void refreshTariff();
+ }catch(error){$('publisherStatus').textContent=error.message}
+ finally{$('publisherToken').value='';button.disabled=false}
+};
 $('changePassword').onclick=()=>{
  $('passwordForm').reset();$('nextManagerUsername').value='imensafar';$('passwordError').textContent='';
  $('tariffManage').close();$('passwordDialog').showModal();
