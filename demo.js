@@ -38,15 +38,45 @@ async function api(action,body){
  });
  throw Error('درخواست ناشناخته است.');
 }
-function exportTrips(){
- const {tickets}=readDemo();
- if(!tickets.length)throw Error('هنوز بلیتی برای خروجی اکسل ثبت نشده است.');
+const reportDayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'});
+const reportLabelFormat=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'full'});
+function reportDay(time=Date.now()){
+ const parts=Object.fromEntries(reportDayFormat.formatToParts(time).map(({type,value})=>[type,value]));
+ return parts.year+'-'+parts.month+'-'+parts.day;
+}
+function groupTicketDays(tickets){
+ const days=new Map();
+ for(const ticket of tickets){
+  const day=reportDay(ticket.time);
+  if(!days.has(day))days.set(day,[]);
+  days.get(day).push(ticket);
+ }
+ return days;
+}
+function exportTrips(day,tickets){
+ if(!tickets?.length)throw Error('برای این روز بلیتی ثبت نشده است.');
  const headers=['شماره بلیت','زمان صدور (تهران)','مبدأ','مقصد','مسافت واقعی (کیلومتر)','مسافت مبنای کرایه (کیلومتر)','نرخ کیلومتر (تومان)','افزایش قبلی (درصد)','کرایه (تومان)','مبلغ پایه (تومان)'];
  const rows=tickets.map(t=>[t.number,new Date(t.time).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}),t.points[0].name,t.points[1].name,t.distance/1000,t.billedDistance/1000,t.rate,t.extra??null,t.total,t.baseFare??null]);
  const sheet=XLSX.utils.aoa_to_sheet([headers,...rows]);
- sheet['!cols']=[12,25,29,30,22,25,24,18,24].map(wch=>({wch}));
+ sheet['!cols']=[12,25,29,30,22,25,24,18,24,24].map(wch=>({wch}));
  const book=XLSX.utils.book_new();
  book.Workbook={Views:[{RTL:true}]};
  XLSX.utils.book_append_sheet(book,sheet,'بلیت‌ها');
- XLSX.writeFile(book,'qom-taxi-tickets.xlsx',{compression:true});
+ XLSX.writeFile(book,'qom-taxi-'+day+'.xlsx',{compression:true});
+}
+async function downloadClosedDay(){
+ const today=reportDay(),state=readDemo();
+ if(!state.dailyReport){
+  return writeDemo(current=>{current.dailyReport??={from:today,issued:{}};});
+ }
+ const days=groupTicketDays(state.tickets);
+ if(![...days.keys()].some(day=>day>=state.dailyReport.from&&day<today&&!state.dailyReport.issued[day]))return;
+ return writeDemo(current=>{
+  const grouped=groupTicketDays(current.tickets);
+  const day=[...grouped.keys()].filter(day=>day>=current.dailyReport.from&&day<today&&!current.dailyReport.issued[day]).sort().at(-1);
+  if(!day)return;
+  exportTrips(day,grouped.get(day));
+  current.dailyReport.issued[day]=true;
+  return day;
+ });
 }

@@ -163,6 +163,38 @@ $('print').onclick=async()=>{
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
 $('manage').onclick=()=>location.assign('https://qom-rail-taxi-desk.finitering8.chatgpt.site');
-$('exportExcel').onclick=()=>{try{exportTrips();message('فایل اکسل برای دانلود آماده شد.')}catch(e){message(e.message)}};
+const reportSelect=$('reportDaySelect');
+function updateReportCount(){
+ const tickets=groupTicketDays(readDemo().tickets).get(reportSelect.value)||[];
+ $('reportCount').textContent=fmt(tickets.length)+' بلیت ثبت شده';
+ $('downloadReport').disabled=!tickets.length;
+}
+$('exportExcel').onclick=()=>{
+ const days=groupTicketDays(readDemo().tickets),today=reportDay();
+ reportSelect.replaceChildren();
+ for(const day of [...new Set([today,...days.keys()])].sort().reverse()){
+  const label=reportLabelFormat.format(new Date(day+'T12:00:00Z'));
+  reportSelect.add(new Option(day===today?'امروز · '+label:label,day));
+ }
+ updateReportCount();$('dailyReport').showModal();
+};
+reportSelect.onchange=updateReportCount;
+$('downloadReport').onclick=()=>{
+ const day=reportSelect.value;
+ try{exportTrips(day,groupTicketDays(readDemo().tickets).get(day));$('dailyReport').close();message('درخواست دانلود اکسل ارسال شد.')}
+ catch(error){$('reportCount').textContent=error.message}
+};
+async function checkDailyReport(){
+ if(document.hidden||working)return;
+ try{
+  const day=await downloadClosedDay();
+  if(day)message('درخواست دانلود اکسل روز گذشته ارسال شد. برای دریافت دوباره، گزارش روزانهٔ اکسل را باز کنید.');
+ }catch{message('دانلود خودکار اکسل انجام نشد. از گزارش روزانهٔ اکسل دانلود کنید.')}
+}
+checkDailyReport();
+setInterval(checkDailyReport,15000);
+document.addEventListener('visibilitychange',checkDailyReport);
+window.addEventListener('pageshow',checkDailyReport);
+
 draw();metrics();
 (async()=>{const rev=generation;try{const [g,r]=await Promise.all([fetch('./border.json').then(r=>r.json()),fetch('./initial-route.json').then(r=>r.json())]);border=g;const poly=g.coordinates[0].map(([x,y])=>[y,x]);map.setMaxBounds(L.latLngBounds(poly));L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],poly],{fillColor:'#f2f3ef',fillOpacity:1,stroke:false,interactive:false}).addTo(map);if(rev===generation){route=r.routes[0];draw();fit();metrics()}const t=await api('tariff');if(rev===generation){tariff=t;metrics()}}catch{message('بارگذاری اطلاعات کامل نشد. اتصال را بررسی کنید.')}})();
