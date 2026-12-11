@@ -3,7 +3,7 @@ const fmt=(v,d=0)=>Number(v).toLocaleString('fa-IR',{maximumFractionDigits:d});
 const unit=(v,u,d=0)=>fmt(v,d)+' <span class="unit">'+u+'</span>';
 const station=[34.648267,50.872855],shrine=[34.6430,50.8784];
 const places=[['ایستگاه راه‌آهن قم',station],['حرم حضرت معصومه (س)',shrine],['مسجد جمکران',[34.5838,50.9147]],['شهر کهک',[34.392,50.864]],['شهر سلفچگان',[34.476,50.458]],['شهر جعفریه',[34.791,50.524]]];
-let points=[{name:places[0][0],pos:station},{name:places[1][0],pos:shrine}],tariff={rate:50000,extra:0},route=null,quote=null,issued=null,pending=null,generation=0,border,markers=[],lines=[],working=false;
+let points=[{name:places[0][0],pos:station},{name:places[1][0],pos:shrine}],tariff={...demoTariff},route=null,quote=null,issued=null,pending=null,generation=0,border,markers=[],lines=[],working=false;
 const faDate=new Intl.DateTimeFormat('fa-IR',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tehran'});
 $('today').textContent=faDate.format(new Date());
 
@@ -43,8 +43,8 @@ function markerLabel(name,index){
 function draw(){markers.forEach(m=>m.remove());lines.forEach(m=>m.remove());lines=[];markers=[];if(route?.geometry){const coords=route.geometry.coordinates.map(([x,y])=>[y,x]);[ ['#ffffff',8],['#476ecc',4.5] ].forEach(([color,weight])=>lines.push(L.polyline(coords,{color,weight,interactive:false}).addTo(map)))}points.forEach((p,i)=>{markers.push(L.marker(p.pos,{interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:[0,0],html:markerLabel(p.name,i)})}).addTo(map))})}
 let confirmedFare=null;
 function metrics(){const meters=route?.distance;
- $('minimumFare').hidden=!(meters!=null&&meters<1000);
-$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=unit(tariff.rate,'تومان');$('extra').textContent=fmt(tariff.extra,2)+'٪';$('total').innerHTML=meters==null?'—':unit(confirmedFare??Math.round(Math.max(1000,meters)/1000*tariff.rate*(1+tariff.extra/100)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('print').innerHTML=ico('printer')+(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
+ $('minimumFare').hidden=!(meters!=null&&meters<=1000);
+$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=unit(tariff.rate,'تومان');$('baseFare').innerHTML=unit(tariff.baseFare,'تومان');$('total').innerHTML=meters==null?'—':unit(confirmedFare??(tariff.baseFare+Math.round((meters<=1000?0:meters)/1000*tariff.rate)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('print').innerHTML=ico('printer')+(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
 function invalidate(){generation++;quote=null;issued=null;route=null;confirmedFare=null;$('paper').hidden=true;message('');draw();metrics()}
 let mapField=null;
 $('address').oninput=invalidate;
@@ -130,9 +130,13 @@ function paper(ticket){
   ['مبدأ',ticket.points[0].name],['مقصد',ticket.points[1].name],
   ['مسافت واقعی',fmt(ticket.distance/1000,3)+' کیلومتر'],
  ];
- if(ticket.billedDistance!=null&&ticket.billedDistance!==ticket.distance)
-  fields.push(['مسافت قابل‌محاسبه',fmt(ticket.billedDistance/1000,3)+' کیلومتر']);
- fields.push(['نرخ هر کیلومتر',fmt(ticket.rate)+' تومان'],['افزایش مدیریت',fmt(ticket.extra,2)+'٪']);
+ if(ticket.baseFare!=null){
+  fields.push(['مبلغ پایه',fmt(ticket.baseFare)+' تومان'],['نرخ هر کیلومتر',fmt(ticket.rate)+' تومان'],['هزینهٔ مسافت',fmt(ticket.total-ticket.baseFare)+' تومان']);
+ }else{
+  if(ticket.billedDistance!=null&&ticket.billedDistance!==ticket.distance)
+   fields.push(['مسافت قابل‌محاسبه',fmt(ticket.billedDistance/1000,3)+' کیلومتر']);
+  fields.push(['نرخ هر کیلومتر',fmt(ticket.rate)+' تومان'],['افزایش مدیریت',fmt(ticket.extra,2)+'٪']);
+ }
  const root=$('paper');
  const title=document.createElement('h2');title.textContent='بلیت تاکسی راه‌آهن قم';
  root.replaceChildren(title);
@@ -158,41 +162,7 @@ $('print').onclick=async()=>{
  finally{working=false;$('confirm').disabled=false;metrics()}
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
-function openManagerPanel(){
- const localTariff=readDemo().tariff;
- $('price').value=localTariff.rate;$('percent').value=localTariff.extra;
- $('adminError').textContent='';$('admin').showModal();
-}
-$('manage').onclick=()=>{
- if(managerSignedIn()){openManagerPanel();return}
- const setup=!readDemo().manager;
- $('loginTitle').textContent=setup?'ساخت حساب مدیر':'ورود مدیر';
- $('loginNote').textContent=setup?'برای این نسخهٔ آزمایشی یک نام کاربری و رمز جداگانه تعیین کنید.':'نام کاربری و رمز تعیین‌شده در این مرورگر را وارد کنید.';
- $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
- $('managerPassword').autocomplete=setup?'new-password':'current-password';
- $('managerPassword').minLength=setup?8:0;
- $('loginForm').reset();$('loginError').textContent='';$('login').showModal();
-};
-$('loginForm').onsubmit=async e=>{
- e.preventDefault();
- const button=$('loginSubmit');if(button.disabled)return;
- button.disabled=true;$('loginError').textContent='';
- try{
-  await signInManager($('username').value.trim(),$('managerPassword').value);
-  if($('login').open){$('login').close();openManagerPanel()}else signOutManager();
- }catch(e){$('loginError').textContent=e.message}
- finally{$('managerPassword').value='';button.disabled=false}
-};
-$('logout').onclick=()=>{signOutManager();$('admin').close();message('از حساب مدیر خارج شدید.')};
+$('manage').onclick=()=>location.assign('https://qom-rail-taxi-desk.finitering8.chatgpt.site');
 $('exportExcel').onclick=()=>{try{exportTrips();message('فایل اکسل برای دانلود آماده شد.')}catch(e){message(e.message)}};
-const digits=s=>s.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[٬,]/g,'').replace('٫','.');
-$('settings').onsubmit=async e=>{
- e.preventDefault();
- try{
-  tariff=await api('settings',{rate:Number(digits($('price').value)),extra:Number(digits($('percent').value))});
-  $('admin').close();invalidate();message('نرخ آزمایشی در این مرورگر ذخیره شد.');
- }catch(e){$('adminError').textContent=e.message}
-};
-
 draw();metrics();
 (async()=>{const rev=generation;try{const [g,r]=await Promise.all([fetch('./border.json').then(r=>r.json()),fetch('./initial-route.json').then(r=>r.json())]);border=g;const poly=g.coordinates[0].map(([x,y])=>[y,x]);map.setMaxBounds(L.latLngBounds(poly));L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],poly],{fillColor:'#f2f3ef',fillOpacity:1,stroke:false,interactive:false}).addTo(map);if(rev===generation){route=r.routes[0];draw();fit();metrics()}const t=await api('tariff');if(rev===generation){tariff=t;metrics()}}catch{message('بارگذاری اطلاعات کامل نشد. اتصال را بررسی کنید.')}})();
