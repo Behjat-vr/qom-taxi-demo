@@ -171,6 +171,7 @@ function applyTariff(config){
  if(tariff&&config.revision<tariff.revision)return;
  const changed=tariff&&(config.baseFare!==tariff.baseFare||config.rate!==tariff.rate);
  tariff=config;
+ updateTariffPublication();
  if(changed&&quote&&!issued){
   activeQuotes.delete(quote);quote=null;confirmedFare=null;
   message('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
@@ -188,8 +189,15 @@ async function refreshTariff(){
   if(!tariff)message(error.message);
  }finally{refreshingTariff=false}
 }
+let managerFareRevision=null;
+function updateTariffPublication(){
+ $('tariffPublication').textContent=managerFareRevision===null?'':!tariff||tariff.revision<managerFareRevision?
+  'تعرفه ذخیره شده و در انتظار انتشار است. تا پایان انتشار، مبلغ قبلی برای همه اعمال می‌شود.':
+  'تعرفه منتشر شده و در صفحهٔ صدور بلیت در دسترس است.';
+}
 function openManagerPanel(config){
- applyTariff(config);
+ managerFareRevision=config.revision;
+ updateTariffPublication();
  $('basePrice').value=fmt(config.baseFare);$('price').value=fmt(config.rate);
  $('tariffStatus').textContent='';$('tariffManage').showModal();
 }
@@ -198,7 +206,7 @@ $('manage').onclick=async()=>{
  if(button.disabled)return;
  button.disabled=true;
  try{
-  const config=await api('tariff');
+  const config=await api('managerTariff');
   if(managerSignedIn()){openManagerPanel(config);return}
   const setup=config.setup;
   $('loginTitle').textContent=setup?'راه‌اندازی حساب مدیر':'ورود مدیر';
@@ -233,8 +241,11 @@ $('tariffForm').onsubmit=async e=>{
  const button=$('saveTariff');if(button.disabled)return;
  button.disabled=true;
  try{
-  tariff=await api('settings',{baseFare:readAmount($('basePrice')),rate:readAmount($('price'))});
-  invalidate();$('tariffManage').close();message('تعرفه برای همهٔ دستگاه‌ها ذخیره شد.');
+  const config=await api('settings',{baseFare:readAmount($('basePrice')),rate:readAmount($('price'))});
+  managerFareRevision=config.revision;
+  $('tariffStatus').textContent='';
+  updateTariffPublication();
+  void refreshTariff();
  }catch(error){
   if(!managerSignedIn()){$('tariffManage').close();message(error.message);}
   else $('tariffStatus').textContent=error.message;

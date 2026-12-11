@@ -66,8 +66,20 @@ function roundedFare({baseFare,rate},billedDistance){
  const totalInMilliTomans=baseFare*1000+billedDistance*rate;
  return Math.ceil(totalInMilliTomans/1000000)*1000;
 }
+async function publishedTariff(){
+ try{
+  const response=await fetch('./tariff.json',{cache:'no-store'});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(!Number.isSafeInteger(data.baseFare)||data.baseFare<0||data.baseFare>100000000||
+     !Number.isSafeInteger(data.rate)||data.rate<=0||data.rate>100000000||
+     !Number.isSafeInteger(data.revision)||data.revision<1)throw Error();
+  return {baseFare:data.baseFare,rate:data.rate,revision:data.revision};
+ }catch{throw Error('تعرفهٔ منتشرشده بارگیری نشد. صفحه را تازه‌سازی کنید و دوباره تلاش کنید.')}
+}
 async function api(action,body){
- if(action==='tariff')return fareRequest('/tariff');
+ if(action==='tariff')return publishedTariff();
+ if(action==='managerTariff')return fareRequest('/tariff');
  if(action==='settings')return fareRequest('/settings',body,true);
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');
