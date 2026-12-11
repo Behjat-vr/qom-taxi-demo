@@ -158,34 +158,71 @@ $('print').onclick=async()=>{
   if(rev!==generation)return;
   message('بلیت شمارهٔ '+fmt(ticket.number)+' صادر شد. برای چاپ دوباره، «چاپ مجدد بلیت» را بزنید.');
   window.print();
- }catch(e){if(rev===generation)message(e.message)}
+ }catch(e){
+  if(rev===generation){
+   if(!activeQuotes.has(quote)){quote=null;confirmedFare=null;}
+   message(e.message);
+  }
+ }
  finally{working=false;$('confirm').disabled=false;metrics()}
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
-function openManagerPanel(){
- const config=readTariff();
+function applyTariff(config){
+ if(tariff&&config.revision<tariff.revision)return;
+ const changed=tariff&&(config.baseFare!==tariff.baseFare||config.rate!==tariff.rate);
+ tariff=config;
+ if(changed&&quote&&!issued){
+  activeQuotes.delete(quote);quote=null;confirmedFare=null;
+  message('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
+ }
+ metrics();
+}
+let refreshingTariff=false;
+async function refreshTariff(){
+ if(working||document.hidden||refreshingTariff)return;
+ refreshingTariff=true;
+ try{
+  const latest=await api('tariff');
+  if(!working)applyTariff(latest);
+ }catch(error){
+  if(!tariff)message(error.message);
+ }finally{refreshingTariff=false}
+}
+function openManagerPanel(config){
+ applyTariff(config);
  $('basePrice').value=fmt(config.baseFare);$('price').value=fmt(config.rate);
  $('tariffStatus').textContent='';$('tariffManage').showModal();
 }
-$('manage').onclick=()=>{
- if(managerSignedIn()){openManagerPanel();return}
- const setup=!readDemo().manager;
- $('loginTitle').textContent=setup?'ساخت حساب مدیر':'ورود مدیر';
- $('loginNote').textContent=setup?'نام کاربری و رمز مدیر را برای همین مرورگر تعیین کنید.':'نام کاربری و رمز مدیر را وارد کنید.';
- $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
- $('managerPassword').autocomplete=setup?'new-password':'current-password';
- $('managerPassword').minLength=setup?8:0;
- $('loginForm').reset();if(setup)$('username').value='imensafar';$('loginError').textContent='';$('login').showModal();
+$('manage').onclick=async()=>{
+ const button=$('manage');
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  const config=await api('tariff');
+  if(managerSignedIn()){openManagerPanel(config);return}
+  const setup=config.setup;
+  $('loginTitle').textContent=setup?'راه‌اندازی حساب مدیر':'ورود مدیر';
+  $('loginNote').textContent=setup?'کد یک‌بارمصرف راه‌اندازی را وارد کنید و برای حساب مشترک مدیر یک رمز تعیین کنید.':'نام کاربری و رمز مدیر را وارد کنید.';
+  $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
+  $('managerPassword').autocomplete=setup?'new-password':'current-password';
+  $('managerPassword').minLength=setup?12:0;
+  $('loginForm').reset();
+  $('activationLabel').hidden=!setup;
+  $('activationCode').required=setup;
+  if(setup)$('username').value='imensafar';
+  $('loginError').textContent='';$('login').showModal();
+ }catch(error){message(error.message)}
+ finally{button.disabled=false}
 };
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();
  const button=$('loginSubmit');if(button.disabled)return;
  button.disabled=true;$('loginError').textContent='';
  try{
-  await signInManager($('username').value.trim(),$('managerPassword').value);
-  if($('login').open){$('login').close();openManagerPanel()}else signOutManager();
+  const config=await signInManager($('username').value.trim(),$('managerPassword').value,$('activationCode').value.trim().toLowerCase());
+  if($('login').open){$('login').close();openManagerPanel(config)}else await signOutManager();
  }catch(error){$('loginError').textContent=error.message}
- finally{$('managerPassword').value='';button.disabled=false}
+ finally{$('managerPassword').value='';$('activationCode').value='';button.disabled=false}
 };
 function readAmount(input){
  const value=normalizePlace(input.value).replace(/[٬,]/g,'');
@@ -197,8 +234,11 @@ $('tariffForm').onsubmit=async e=>{
  button.disabled=true;
  try{
   tariff=await api('settings',{baseFare:readAmount($('basePrice')),rate:readAmount($('price'))});
-  invalidate();$('tariffManage').close();message('تعرفه در این مرورگر ذخیره شد.');
- }catch(error){$('tariffStatus').textContent=error.message}
+  invalidate();$('tariffManage').close();message('تعرفه برای همهٔ دستگاه‌ها ذخیره شد.');
+ }catch(error){
+  if(!managerSignedIn()){$('tariffManage').close();message(error.message);}
+  else $('tariffStatus').textContent=error.message;
+ }
  finally{button.disabled=false}
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
@@ -214,15 +254,16 @@ $('passwordForm').onsubmit=async e=>{
  try{
   await changeManagerCredentials($('nextManagerUsername').value.trim(),$('currentManagerPassword').value,$('nextManagerPassword').value);
   $('passwordDialog').close();message('مشخصات ورود مدیر ذخیره شد. دوباره وارد شوید.');
- }catch(error){$('passwordError').textContent=error.message}
+ }catch(error){
+  if(!managerSignedIn()){$('passwordDialog').close();message(error.message);}
+  else $('passwordError').textContent=error.message;
+ }
  finally{button.disabled=false}
 };
-window.addEventListener('storage',e=>{
- if(e.key!==DEMO_KEY&&e.key!==null)return;
- const latest=readTariff();
- if(latest.rate!==tariff?.rate||latest.baseFare!==tariff?.baseFare){tariff=latest;invalidate()}
- if(!managerSignedIn()&&$('tariffManage').open)$('tariffManage').close();
-});
+setInterval(refreshTariff,15000);
+window.addEventListener('focus',refreshTariff);
+document.addEventListener('visibilitychange',refreshTariff);
+void refreshTariff();
 const reportSelect=$('reportDaySelect');
 function updateReportCount(){
  const tickets=groupTicketDays(readDemo().tickets).get(reportSelect.value)||[];
@@ -257,4 +298,4 @@ document.addEventListener('visibilitychange',checkDailyReport);
 window.addEventListener('pageshow',checkDailyReport);
 
 draw();metrics();
-(async()=>{const rev=generation;try{const [g,r]=await Promise.all([fetch('./border.json').then(r=>r.json()),fetch('./initial-route.json').then(r=>r.json())]);border=g;const poly=g.coordinates[0].map(([x,y])=>[y,x]);map.setMaxBounds(L.latLngBounds(poly));L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],poly],{fillColor:'#f2f3ef',fillOpacity:1,stroke:false,interactive:false}).addTo(map);if(rev===generation){route=r.routes[0];draw();fit();metrics()}const t=await api('tariff');if(rev===generation){tariff=t;metrics()}}catch{message('بارگذاری اطلاعات کامل نشد. اتصال را بررسی کنید.')}})();
+(async()=>{const rev=generation;try{const [g,r]=await Promise.all([fetch('./border.json').then(r=>r.json()),fetch('./initial-route.json').then(r=>r.json())]);border=g;const poly=g.coordinates[0].map(([x,y])=>[y,x]);map.setMaxBounds(L.latLngBounds(poly));L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],poly],{fillColor:'#f2f3ef',fillOpacity:1,stroke:false,interactive:false}).addTo(map);if(rev===generation){route=r.routes[0];draw();fit();metrics()}}catch{message('بارگذاری اطلاعات کامل نشد. اتصال را بررسی کنید.')}})();

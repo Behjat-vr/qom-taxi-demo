@@ -12,73 +12,55 @@ function writeDemo(change){
  };
  return navigator.locks?navigator.locks.request(DEMO_KEY,update):update();
 }
+const fareService='https://qom-train-taxi-fares-api.finitering8.chatgpt.site';
 let managerSession=null;
-function managerSignedIn(){
- return managerSession!==null&&managerSession===readDemo().manager?.digest;
-}
-function signOutManager(){managerSession=null}
-async function managerDigest(password,salt){
- const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
- const hash=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new Uint8Array(salt),iterations:600000},key,256);
- return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-}
-async function signInManager(username,password){
- const manager=readDemo().manager;
- if(!manager){
-  if(username.length<3||username.length>64||password.length<8||password.length>128)
-   throw Error('نام کاربری باید ۳ تا ۶۴ و رمز عبور ۸ تا ۱۲۸ نویسه باشد.');
-  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));
-  const digest=await managerDigest(password,salt);
-  await writeDemo(state=>{
-   if(state.manager)throw Error('حساب مدیر قبلاً ساخته شده است. دوباره وارد شوید.');
-   state.manager={username,salt,digest};
-  });
-  managerSession=digest;
-  return;
+function managerSignedIn(){return managerSession!==null}
+async function fareRequest(path,body,authorized=false){
+ const headers={};
+ if(body!==undefined)headers['Content-Type']='application/json';
+ if(authorized&&managerSession)headers.Authorization='Bearer '+managerSession;
+ let response;
+ try{
+  response=await fetch(fareService+path,{method:body===undefined?'GET':'POST',headers,
+   body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(12000)});
+ }catch{throw Error('ارتباط با سرویس تعرفه برقرار نشد. دوباره تلاش کنید.')}
+ if(response.status===204)return;
+ const data=await response.json().catch(()=>null);
+ if(!response.ok||!data){
+  if(authorized&&response.status===401)managerSession=null;
+  throw Error(data?.error||'سرویس تعرفه در دسترس نیست. دوباره تلاش کنید.');
  }
- if(username!==manager.username||password.length>128||await managerDigest(password,manager.salt)!==manager.digest)
-  throw Error('نام کاربری یا رمز عبور صحیح نیست.');
- managerSession=manager.digest;
+ return data;
+}
+async function signOutManager(){
+ if(!managerSession)return;
+ const request=fareRequest('/logout',{},true);
+ managerSession=null;
+ await request.catch(()=>{});
+}
+async function signInManager(username,password,code){
+ const data=await fareRequest(code?'/setup':'/login',{username,password,
+  ...(code?{code,fare:localTariff()}:{})});
+ managerSession=data.token;
+ return data.tariff;
 }
 async function changeManagerCredentials(username,currentPassword,newPassword){
- if(!managerSignedIn())throw Error('ابتدا وارد حساب مدیر شوید.');
- if(username.length<3||username.length>64)throw Error('نام کاربری باید ۳ تا ۶۴ نویسه باشد.');
- if(newPassword&&(newPassword.length<8||newPassword.length>128))throw Error('رمز جدید باید ۸ تا ۱۲۸ نویسه باشد.');
- const manager=readDemo().manager;
- if(currentPassword.length>128||await managerDigest(currentPassword,manager.salt)!==manager.digest)
-  throw Error('رمز فعلی صحیح نیست.');
- const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));
- const digest=await managerDigest(newPassword||currentPassword,salt);
- await writeDemo(state=>{
-  if(managerSession!==manager.digest||state.manager?.digest!==manager.digest)
-   throw Error('نشست مدیر تغییر کرده است. دوباره وارد شوید.');
-  state.manager={...manager,username,salt,digest};
- });
- signOutManager();
+ await fareRequest('/credentials',{username,currentPassword,newPassword},true);
+ managerSession=null;
 }
-const defaultTariff={baseFare:100000,rate:10000};
-function readTariff(state=readDemo()){
- const {baseFare,rate}=state.tariff||{};
- return Number.isSafeInteger(baseFare)&&baseFare>=0&&baseFare<=100000000&&
-  Number.isSafeInteger(rate)&&rate>0&&rate<=100000000?{baseFare,rate}:defaultTariff;
+function localTariff(){
+ const {baseFare,rate}=readDemo().tariff||{};
+ if(Number.isSafeInteger(baseFare)&&baseFare>=0&&baseFare<=100000000&&
+    Number.isSafeInteger(rate)&&rate>0&&rate<=100000000)return {baseFare,rate};
 }
 async function api(action,body){
- if(action==='tariff')return readTariff();
- if(action==='settings'){
-  const {baseFare,rate}=body;
-  if(!Number.isSafeInteger(baseFare)||baseFare<0||baseFare>100000000||
-     !Number.isSafeInteger(rate)||rate<=0||rate>100000000)
-   throw Error('مبلغ پایه و نرخ مثبت هر کیلومتر را به تومان وارد کنید.');
-  return writeDemo(state=>{
-   if(!managerSignedIn())throw Error('برای تغییر تعرفه وارد حساب مدیر شوید.');
-   return state.tariff={baseFare,rate};
-  });
- }
+ if(action==='tariff')return fareRequest('/tariff');
+ if(action==='settings')return fareRequest('/settings',body,true);
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');
   const route=await routeLocally(body.points);
   if(!route||route.distance<1)throw Error('مسیر خودرو پیدا نشد. نقطه‌ای نزدیک ورودی خیابان انتخاب کنید.');
-  const tariff=readTariff(),billedDistance=route.distance<=1000?0:route.distance;
+  const tariff=await api('tariff'),billedDistance=route.distance<=1000?0:route.distance;
   const total=tariff.baseFare+Math.round(billedDistance/1000*tariff.rate);
   const id=crypto.randomUUID();
   activeQuotes.clear();
@@ -90,12 +72,14 @@ async function api(action,body){
   if(issued)return issued;
   const quote=activeQuotes.get(body.id);
   if(!quote)throw Error('مسیر را دوباره تأیید کنید.');
+  const tariff=await api('tariff');
   return writeDemo(state=>{
    const previous=state.tickets.find(t=>t.id===body.id);
    if(previous)return previous;
-   const tariff=readTariff(state);
-   if(quote.rate!==tariff.rate||quote.baseFare!==tariff.baseFare)
+   if(quote.revision!==tariff.revision){
+    activeQuotes.delete(body.id);
     throw Error('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
+   }
    const ticket={...quote,id:body.id,number:(state.tickets.at(-1)?.number||0)+1,time:Date.now()};
    state.tickets.push(ticket);
    return ticket;
