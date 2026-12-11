@@ -44,7 +44,7 @@ function draw(){markers.forEach(m=>m.remove());lines.forEach(m=>m.remove());line
 let confirmedFare=null;
 function metrics(){const meters=route?.distance;
  $('minimumFare').hidden=!(meters!=null&&meters<=1000);
-$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=unit(tariff.rate,'تومان');$('baseFare').innerHTML=unit(tariff.baseFare,'تومان');$('total').innerHTML=meters==null?'—':unit(confirmedFare??(tariff.baseFare+Math.round((meters<=1000?0:meters)/1000*tariff.rate)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('print').innerHTML=ico('printer')+(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
+$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=unit(tariff.rate,'تومان');$('baseFare').innerHTML=unit(tariff.baseFare,'تومان');$('total').innerHTML=meters==null?'—':unit(confirmedFare??(tariff.baseFare+Math.round((meters<=1000?0:meters)/1000*tariff.rate)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('printLabel').textContent=(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
 function invalidate(){generation++;quote=null;issued=null;route=null;confirmedFare=null;$('paper').hidden=true;message('');draw();metrics()}
 let mapField=null;
 $('address').oninput=invalidate;

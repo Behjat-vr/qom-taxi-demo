@@ -15,3 +15,14 @@
 [hidden]{display:none!important}#addressBox input{margin:4px 0 6px;padding:9px 12px}
 
 .destination-search{position:relative;margin:0 0 12px}.destination-search input{width:100%;padding:10px 12px}.destination-search ul{position:absolute;z-index:5;inset-inline:0;top:100%;margin:4px 0;padding:4px;background:white;border:1px solid #d9e0e5;border-radius:8px;list-style:none;box-shadow:0 6px 18px #17273826;max-height:280px;overflow:auto}.destination-search li button{display:block;width:100%;text-align:right;background:white;border:0;border-radius:5px;padding:7px 10px;color:#24374a}.destination-search li button:hover,.destination-search li button:focus{background:#fff5da}.destination-search li small{display:block;color:#697789}.destination-search p{font-size:13px;margin:4px 0}.trip{overflow:visible}
+
+.glass-button-mount{display:contents}
+.glass-control{position:relative;isolation:isolate;border-radius:999px!important;min-height:40px}
+.glass-control-label{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.55}
+nav .glass-control{background:rgba(255,255,255,.13);color:#fff;border:1px solid rgba(255,255,255,.26)}
+nav .glass-control.selected{background:#465b74}
+.glass-control.primary,.glass-control.print,.pickbtn .glass-control{min-height:48px}
+.glass-control.quick{min-height:32px}
+.glass-control:focus-visible{outline:2px solid #3291ff;outline-offset:3px}
+.glass-control:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:520px){nav .glass-control{min-height:40px}.glass-control-label{gap:4px}}
