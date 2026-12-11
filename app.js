@@ -175,7 +175,7 @@ $('manage').onclick=()=>{
  $('loginSubmit').textContent=setup?'ساخت حساب و ورود':'ورود به پنل';
  $('managerPassword').autocomplete=setup?'new-password':'current-password';
  $('managerPassword').minLength=setup?8:0;
- $('loginForm').reset();if(setup)$('username').value='Qomtrain';$('loginError').textContent='';$('login').showModal();
+ $('loginForm').reset();if(setup)$('username').value='imensafar';$('loginError').textContent='';$('login').showModal();
 };
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();
@@ -203,7 +203,7 @@ $('tariffForm').onsubmit=async e=>{
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
 $('changePassword').onclick=()=>{
- $('passwordForm').reset();$('nextManagerUsername').value='Qomtrain';$('passwordError').textContent='';
+ $('passwordForm').reset();$('nextManagerUsername').value='imensafar';$('passwordError').textContent='';
  $('tariffManage').close();$('passwordDialog').showModal();
 };
 $('passwordDialog').addEventListener('close',()=>$('passwordForm').reset());
