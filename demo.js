@@ -12,30 +12,45 @@ function writeDemo(change){
  };
  return navigator.locks?navigator.locks.request(DEMO_KEY,update):update();
 }
-const demoTariff={baseFare:100000,rate:10000};
+async function loadTariff(){
+ try{
+  const response=await fetch('./tariff.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error();
+  const {baseFare,rate}=await response.json();
+  if(!Number.isSafeInteger(baseFare)||baseFare<0||baseFare>100000000||
+     !Number.isSafeInteger(rate)||rate<=0||rate>100000000)throw Error();
+  return {baseFare,rate};
+ }catch{throw Error('تعرفهٔ معتبر از گیت‌هاب دریافت نشد. دوباره تلاش کنید.')}
+}
 async function api(action,body){
- if(action==='tariff')return demoTariff;
+ if(action==='tariff')return loadTariff();
  if(action==='quote'){
   if(!body.points.every(p=>inside(p.pos)))throw Error('مبدأ و مقصد باید داخل استان قم باشند.');
   const route=await routeLocally(body.points);
   if(!route||route.distance<1)throw Error('مسیر خودرو پیدا نشد. نقطه‌ای نزدیک ورودی خیابان انتخاب کنید.');
-  const tariff=demoTariff,billedDistance=route.distance<=1000?0:route.distance;
+  const tariff=await loadTariff(),billedDistance=route.distance<=1000?0:route.distance;
   const total=tariff.baseFare+Math.round(billedDistance/1000*tariff.rate);
   const id=crypto.randomUUID();
   activeQuotes.clear();
   activeQuotes.set(id,{points:body.points,distance:route.distance,billedDistance,...tariff,total});
   return {id,route,tariff,total};
  }
- if(action==='issue')return writeDemo(state=>{
-  const previous=state.tickets.find(t=>t.id===body.id);
-  if(previous)return previous;
+ if(action==='issue'){
+  const issued=readDemo().tickets.find(t=>t.id===body.id);
+  if(issued)return issued;
   const quote=activeQuotes.get(body.id);
-  if(!quote||quote.rate!==demoTariff.rate||quote.baseFare!==demoTariff.baseFare)
-   throw Error('مسیر را دوباره تأیید کنید.');
-  const ticket={...quote,id:body.id,number:(state.tickets.at(-1)?.number||0)+1,time:Date.now()};
-  state.tickets.push(ticket);
-  return ticket;
- });
+  if(!quote)throw Error('مسیر را دوباره تأیید کنید.');
+  const tariff=await loadTariff();
+  if(quote.rate!==tariff.rate||quote.baseFare!==tariff.baseFare)
+   throw Error('تعرفه تغییر کرده است. مسیر را دوباره تأیید کنید.');
+  return writeDemo(state=>{
+   const previous=state.tickets.find(t=>t.id===body.id);
+   if(previous)return previous;
+   const ticket={...quote,id:body.id,number:(state.tickets.at(-1)?.number||0)+1,time:Date.now()};
+   state.tickets.push(ticket);
+   return ticket;
+  });
+ }
  throw Error('درخواست ناشناخته است.');
 }
 const reportDayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'});

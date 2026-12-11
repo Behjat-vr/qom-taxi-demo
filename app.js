@@ -3,7 +3,7 @@ const fmt=(v,d=0)=>Number(v).toLocaleString('fa-IR',{maximumFractionDigits:d});
 const unit=(v,u,d=0)=>fmt(v,d)+' <span class="unit">'+u+'</span>';
 const station=[34.648267,50.872855],shrine=[34.6430,50.8784];
 const places=[['ایستگاه راه‌آهن قم',station],['حرم حضرت معصومه (س)',shrine],['مسجد جمکران',[34.5838,50.9147]],['شهر کهک',[34.392,50.864]],['شهر سلفچگان',[34.476,50.458]],['شهر جعفریه',[34.791,50.524]]];
-let points=[{name:places[0][0],pos:station},{name:places[1][0],pos:shrine}],tariff={...demoTariff},route=null,quote=null,issued=null,pending=null,generation=0,border,markers=[],lines=[],working=false;
+let points=[{name:places[0][0],pos:station},{name:places[1][0],pos:shrine}],tariff=null,route=null,quote=null,issued=null,pending=null,generation=0,border,markers=[],lines=[],working=false;
 const faDate=new Intl.DateTimeFormat('fa-IR',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tehran'});
 $('today').textContent=faDate.format(new Date());
 
@@ -44,7 +44,7 @@ function draw(){markers.forEach(m=>m.remove());lines.forEach(m=>m.remove());line
 let confirmedFare=null;
 function metrics(){const meters=route?.distance;
  $('minimumFare').hidden=!(meters!=null&&meters<=1000);
-$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=unit(tariff.rate,'تومان');$('baseFare').innerHTML=unit(tariff.baseFare,'تومان');$('total').innerHTML=meters==null?'—':unit(confirmedFare??(tariff.baseFare+Math.round((meters<=1000?0:meters)/1000*tariff.rate)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('printLabel').textContent=(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
+$('km').innerHTML=meters==null?'—':unit(meters/1000,'کیلومتر',3);$('rate').innerHTML=tariff?unit(tariff.rate,'تومان'):'—';$('baseFare').innerHTML=tariff?unit(tariff.baseFare,'تومان'):'—';$('total').innerHTML=meters==null||!tariff?'—':unit(confirmedFare??(tariff.baseFare+Math.round((meters<=1000?0:meters)/1000*tariff.rate)),'تومان');$('print').disabled=!quote||working;$('status').textContent=issued?'صادر شده':quote?'آماده چاپ':'پیش‌نمایش';$('printLabel').textContent=(issued?'چاپ مجدد بلیت':'صدور و چاپ بلیت')}
 function invalidate(){generation++;quote=null;issued=null;route=null;confirmedFare=null;$('paper').hidden=true;message('');draw();metrics()}
 let mapField=null;
 $('address').oninput=invalidate;
@@ -162,7 +162,14 @@ $('print').onclick=async()=>{
  finally{working=false;$('confirm').disabled=false;metrics()}
 };
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('sell').onclick=()=>$('origin').focus();
-$('manage').onclick=()=>location.assign('https://qom-rail-taxi-desk.finitering8.chatgpt.site');
+$('manage').onclick=async()=>{
+ $('tariffStatus').textContent='در حال دریافت تعرفه…';
+ $('tariffManage').showModal();
+ try{
+  const config=await loadTariff();
+  $('tariffStatus').textContent='مبلغ پایه '+fmt(config.baseFare)+' تومان · هر کیلومتر '+fmt(config.rate)+' تومان';
+ }catch(error){$('tariffStatus').textContent=error.message}
+};
 const reportSelect=$('reportDaySelect');
 function updateReportCount(){
  const tickets=groupTicketDays(readDemo().tickets).get(reportSelect.value)||[];
