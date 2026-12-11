@@ -193,7 +193,7 @@ let managerFareRevision=null,publicationRequested=false;
 function updateTariffPublication(){
  $('tariffPublication').textContent=managerFareRevision===null?'':!tariff||tariff.revision<managerFareRevision?
   (publicationRequested?'درخواست انتشار به گیت‌هاب ارسال شد. تا پایان انتشار، تعرفهٔ قبلی فعال است.':
-  'تعرفه ذخیره شده و در انتظار انتشار است. تا پایان انتشار، مبلغ قبلی برای همه اعمال می‌شود.'):
+  'تعرفه ذخیره شد. شروع فوری انتشار تأیید نشد و تعرفه در صف انتشار است.'):
   'تعرفه منتشر شده و در صفحهٔ صدور بلیت در دسترس است.';
 }
 function openManagerPanel(config){
@@ -256,28 +256,6 @@ $('tariffForm').onsubmit=async e=>{
  finally{button.disabled=false}
 };
 $('logout').onclick=()=>{signOutManager();$('tariffManage').close();message('از حساب مدیر خارج شدید.')};
-$('configurePublisher').onclick=()=>{
- $('publisherForm').reset();
- $('publisherStatus').textContent='';
- $('tariffManage').close();
- $('publisherDialog').showModal();
-};
-$('publisherDialog').addEventListener('close',()=>$('publisherForm').reset());
-$('publisherForm').onsubmit=async event=>{
- event.preventDefault();
- const button=$('savePublisher');
- if(button.disabled)return;
- button.disabled=true;
- $('publisherStatus').textContent='';
- try{
-  await api('publisher',{token:$('publisherToken').value.trim()});
-  publicationRequested=true;
-  $('publisherDialog').close();
-  message('مجوز انتشار ثبت شد و درخواست انتشار به گیت‌هاب ارسال شد.');
-  void refreshTariff();
- }catch(error){$('publisherStatus').textContent=error.message}
- finally{$('publisherToken').value='';button.disabled=false}
-};
 $('changePassword').onclick=()=>{
  $('passwordForm').reset();$('nextManagerUsername').value='imensafar';$('passwordError').textContent='';
  $('tariffManage').close();$('passwordDialog').showModal();
