@@ -53,6 +53,10 @@ function localTariff(){
  if(Number.isSafeInteger(baseFare)&&baseFare>=0&&baseFare<=100000000&&
     Number.isSafeInteger(rate)&&rate>0&&rate<=100000000)return {baseFare,rate};
 }
+function roundedFare({baseFare,rate},billedDistance){
+ const totalInMilliTomans=baseFare*1000+billedDistance*rate;
+ return Math.ceil(totalInMilliTomans/1000000)*1000;
+}
 async function api(action,body){
  if(action==='tariff')return fareRequest('/tariff');
  if(action==='settings')return fareRequest('/settings',body,true);
@@ -61,7 +65,7 @@ async function api(action,body){
   const route=await routeLocally(body.points);
   if(!route||route.distance<1)throw Error('مسیر خودرو پیدا نشد. نقطه‌ای نزدیک ورودی خیابان انتخاب کنید.');
   const tariff=await api('tariff'),billedDistance=route.distance<=1000?0:route.distance;
-  const total=tariff.baseFare+Math.round(billedDistance/1000*tariff.rate);
+  const total=roundedFare(tariff,billedDistance);
   const id=crypto.randomUUID();
   activeQuotes.clear();
   activeQuotes.set(id,{points:body.points,distance:route.distance,billedDistance,...tariff,total});
