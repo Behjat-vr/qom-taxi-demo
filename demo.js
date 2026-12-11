@@ -19,11 +19,20 @@ async function fareRequest(path,body,authorized=false){
  const headers={};
  if(body!==undefined)headers['Content-Type']='application/json';
  if(authorized&&managerSession)headers.Authorization='Bearer '+managerSession;
+ const method=body===undefined?'GET':'POST';
+ const attempts=method==='GET'?2:1;
  let response;
- try{
-  response=await fetch(fareService+path,{method:body===undefined?'GET':'POST',headers,
-   body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(12000)});
- }catch{throw Error('ارتباط با سرویس تعرفه برقرار نشد. دوباره تلاش کنید.')}
+ for(let attempt=0;attempt<attempts;attempt++){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+   response=await fetch(fareService+path,{method,headers,
+    body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+   break;
+  }catch{
+   if(attempt===attempts-1)throw Error('ارتباط با سرویس تعرفه برقرار نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
+  }finally{clearTimeout(timeout)}
+ }
  if(response.status===204)return;
  const data=await response.json().catch(()=>null);
  if(!response.ok||!data){
